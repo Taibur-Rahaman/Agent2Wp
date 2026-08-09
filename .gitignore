@@ -1,6 +1,10 @@
 .mcp.json
 /vendor
 composer.phar
+.phpunit.result.cache
+
+# macOS
+.DS_Store
 agent2wp-visual/dist/
 *.swp
 

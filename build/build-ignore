@@ -2,6 +2,8 @@ bin/**
 build/**
 .github/**
 docs/**
+tests/**
+phpunit.xml
 vendor/php-stubs/**
 vendor/bin/**
 stubs/**

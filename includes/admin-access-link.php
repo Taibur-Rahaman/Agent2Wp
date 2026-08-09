@@ -83,6 +83,32 @@ function agent2wp_create_admin_access_token(
  */
 function agent2wp_handle_admin_access_exchange(WP_REST_Request $request)
 {
+    $result = agent2wp_process_admin_access_exchange($request);
+
+    // Audit-only instrumentation. This endpoint authenticates with a one-time
+    // token plus a binding nonce and does NOT traverse the Agent Gate, so the
+    // record is flagged out-of-boundary. No input is passed to the audit writer:
+    // every field on this request is authentication material.
+    \Agent2Wp\Engine\Audit\record_out_of_boundary(
+        \Agent2Wp\Engine\Audit\BOUNDARY_ADMIN_ACCESS_LINK,
+        action: 'agent2wp/admin-access-exchange',
+        outcome: is_wp_error($result)
+            ? \Agent2Wp\Engine\Audit\OUTCOME_FAILED
+            : \Agent2Wp\Engine\Audit\OUTCOME_SUCCEEDED,
+        input: null,
+        error: is_wp_error($result) ? (string) $result->get_error_code() : null,
+    );
+
+    return $result;
+}
+
+/**
+ * Exchange an admin access token for a short-lived login nonce.
+ *
+ * @return WP_REST_Response|WP_Error
+ */
+function agent2wp_process_admin_access_exchange(WP_REST_Request $request)
+{
     if (!agent2wp_is_enabled()) {
         return new WP_Error('agent2wp_disabled', 'Agent2Wp abilities are disabled.', ['status' => 403]);
     }
@@ -154,6 +180,31 @@ function agent2wp_handle_admin_access_exchange(WP_REST_Request $request)
  * @return WP_REST_Response|WP_Error
  */
 function agent2wp_handle_admin_access_login(WP_REST_Request $request)
+{
+    $result = agent2wp_process_admin_access_login($request);
+
+    // Audit-only instrumentation; see agent2wp_handle_admin_access_exchange().
+    // A successful call here mints a wp-admin browser session that then operates
+    // entirely outside the Agent Gate, which is why it is recorded.
+    \Agent2Wp\Engine\Audit\record_out_of_boundary(
+        \Agent2Wp\Engine\Audit\BOUNDARY_ADMIN_ACCESS_LINK,
+        action: 'agent2wp/admin-access-login',
+        outcome: is_wp_error($result)
+            ? \Agent2Wp\Engine\Audit\OUTCOME_FAILED
+            : \Agent2Wp\Engine\Audit\OUTCOME_SUCCEEDED,
+        input: null,
+        error: is_wp_error($result) ? (string) $result->get_error_code() : null,
+    );
+
+    return $result;
+}
+
+/**
+ * Redeem a login nonce and issue the admin redirect response.
+ *
+ * @return WP_REST_Response|WP_Error
+ */
+function agent2wp_process_admin_access_login(WP_REST_Request $request)
 {
     if (!agent2wp_is_enabled()) {
         return new WP_Error('agent2wp_disabled', 'Agent2Wp abilities are disabled.', ['status' => 403]);

@@ -101,6 +101,35 @@ function agent2wp_verify_upload_token(string $token): array|WP_Error
  */
 function agent2wp_handle_signed_upload(WP_REST_Request $request)
 {
+    $result = agent2wp_process_signed_upload($request);
+
+    // Audit-only instrumentation. This endpoint authenticates with its own
+    // HMAC-signed token and does NOT traverse the Agent Gate, so the record is
+    // flagged out-of-boundary. The token never reaches the audit writer: only the
+    // resolved destination path and byte count are passed, both derived from the
+    // verified payload rather than copied from the request.
+    $audit_input = is_wp_error($result) ? null : ['path' => $result['path']];
+
+    \Agent2Wp\Engine\Audit\record_out_of_boundary(
+        \Agent2Wp\Engine\Audit\BOUNDARY_UPLOAD_LINK,
+        action: 'agent2wp/upload-link-redeem',
+        outcome: is_wp_error($result)
+            ? \Agent2Wp\Engine\Audit\OUTCOME_FAILED
+            : \Agent2Wp\Engine\Audit\OUTCOME_SUCCEEDED,
+        input: $audit_input,
+        error: is_wp_error($result) ? (string) $result->get_error_code() : null,
+    );
+
+    return $result;
+}
+
+/**
+ * Handle a signed upload request.
+ *
+ * @return array<string, mixed>|WP_Error
+ */
+function agent2wp_process_signed_upload(WP_REST_Request $request)
+{
     if (!agent2wp_is_enabled()) {
         return new WP_Error('agent2wp_disabled', 'Agent2Wp abilities are disabled.', ['status' => 403]);
     }

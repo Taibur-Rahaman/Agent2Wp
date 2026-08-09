@@ -442,13 +442,36 @@ function rest_complete_item(WP_REST_Request $request): WP_REST_Response|WP_Error
     $params = rest_json_params($request);
     $lease_owner = is_scalar($params['lease_owner'] ?? null) ? (string) $params['lease_owner'] : '';
     $content = is_scalar($params['content'] ?? null) ? (string) $params['content'] : '';
+    $item_id = rest_int_param($request, name: 'item_id');
 
-    return rest_response(complete_item(
-        rest_int_param($request, name: 'item_id'),
-        $lease_owner,
-        $content,
-        $params['validations'] ?? null,
-    ));
+    $result = rest_response(complete_item($item_id, $lease_owner, $content, $params['validations'] ?? null));
+
+    // Audit-only instrumentation for the Block Editor Queue finalization path.
+    //
+    // This route authorizes on `edit_posts` / `edit_post` and is driven by a human
+    // in a browser tab, NOT by the Agent Gate — that behavior is preserved exactly
+    // as-is in P0, so the record is flagged out-of-boundary. Full Gate integration
+    // is deferred to P1.
+    //
+    // The serialized block content is never passed to the audit writer: it would
+    // be raw page content. Only the item id and the enabled flag are recorded.
+    \Agent2Wp\Engine\Audit\record([
+        'action' => 'agent2wp/gutenberg-finalizer-complete',
+        'input' => null,
+        'outcome' => $result instanceof WP_Error
+            ? \Agent2Wp\Engine\Audit\OUTCOME_FAILED
+            : \Agent2Wp\Engine\Audit\OUTCOME_SUCCEEDED,
+        'boundary' => \Agent2Wp\Engine\Audit\BOUNDARY_GUTENBERG_FINALIZER,
+        'out_of_boundary' => true,
+        'target_type' => 'gutenberg_item',
+        'target_id' => $item_id,
+        'error' => $result instanceof WP_Error ? (string) $result->get_error_code() : null,
+        // Recorded for context only. Nothing here denies the request: adding an
+        // enabled-check would be enforcement, which Stage 2 must not introduce.
+        'action_state' => \agent2wp_is_enabled() ? 'abilities_enabled' : 'abilities_disabled',
+    ]);
+
+    return $result;
 }
 
 /** @return WP_REST_Response|WP_Error */

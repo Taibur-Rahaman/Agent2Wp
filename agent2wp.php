@@ -122,6 +122,9 @@ function agent2wp_activation_check(): void
 {
     $error = agent2wp_get_mcp_dependency_error();
     if ($error === null) {
+        // Idempotent: creates the audit table and initializes the engine mode to
+        // Developer only if it has never been set. Never overwrites configuration.
+        \Agent2Wp\Engine\Install\install();
         agent2wp_mark_pending_auto_setup();
         return;
     }
@@ -221,6 +224,9 @@ if ($agent2wp_dependency_error !== null) {
 }
 
 require_once __DIR__ . '/includes/helpers.php';
+// Engine loads directly after helpers.php: risk classification reuses its path
+// resolution and the ability rules option.
+require_once __DIR__ . '/includes/engine/bootstrap.php';
 require_once __DIR__ . '/includes/licensing.php';
 require_once __DIR__ . '/includes/easy-mode.php';
 require_once __DIR__ . '/includes/connect-page.php';

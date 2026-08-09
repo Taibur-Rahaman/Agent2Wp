@@ -909,17 +909,27 @@ function agent2wp_get_datetime_format($fallback = 'Y-m-d H:i:s')
 }
 
 /**
- * Permission callback for privileged Agent2Wp administration.
+ * Canonical permission callback for every Agent2Wp ability.
  *
- * @return bool
+ * Delegates to the Gate, which resolves the ability identity, classifies its risk,
+ * applies mode, policy and rate limiting, and audits the decision.
+ *
+ * @param mixed $input The ability's input, used only for path-sensitive
+ *                     classification. It never influences authorization.
+ * @return bool|WP_Error
  */
-function agent2wp_permission_callback()
+function agent2wp_permission_callback($input = null)
 {
-    if (!agent2wp_is_enabled()) {
+    // Every Agent2Wp ability shares this callback, and WordPress invokes it from
+    // WP_Ability::check_permissions() on the MCP, REST and internal execution
+    // paths alike — which is what makes it the canonical authorization boundary.
+    if (!function_exists('Agent2Wp\\Engine\\Gate\\check')) {
+        // The engine failed to load. Fail closed rather than running abilities
+        // without classification, policy or audit.
         return false;
     }
 
-    return agent2wp_current_user_can_manage();
+    return \Agent2Wp\Engine\Gate\check($input);
 }
 
 /**
