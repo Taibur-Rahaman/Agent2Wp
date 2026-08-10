@@ -19,7 +19,10 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.0'
+          # build/build restores dev dependencies after the --no-dev install,
+          # and those require PHP 8.1+/8.4+. The shipped ZIP contains only
+          # production dependencies and remains PHP 8.0 compatible.
+          php-version: '8.4'
           tools: composer, rsync, zip
 
       - name: Read plugin version

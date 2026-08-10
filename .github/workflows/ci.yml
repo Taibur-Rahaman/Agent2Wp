@@ -16,10 +16,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # The PLUGIN's runtime floor is PHP 8.0 (composer.json, plugin header).
+      # The DEVELOPMENT toolchain is newer: carthage-software/mago requires
+      # PHP 8.1+ in every version of the ^1.24 range, and phpunit 9.6 pulls in
+      # doctrine/instantiator 2.x which requires 8.4+. CI therefore runs on 8.4
+      # so `composer install` can resolve the lock file.
+      #
+      # Consequence, stated plainly: CI does NOT verify that the plugin runs on
+      # its declared PHP 8.0 floor. Verifying that would need a separate job
+      # installing production dependencies only.
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.0'
+          php-version: '8.4'
           tools: composer
 
       - name: Cache Composer packages
