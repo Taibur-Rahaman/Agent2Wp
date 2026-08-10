@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Format, lint, analyze
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.0'
+          tools: composer
+
+      - name: Cache Composer packages
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress
+
+      # Blocking. The tree is fully formatted today, so any drift is a real regression.
+      # Paths are listed explicitly so tests/ is covered too: mago.toml scopes
+      # lint/analyze to includes + agent2wp.php, because running those tools over
+      # PHPUnit test classes produces only false positives (the framework calls
+      # setUp/tearDown and data providers, which mago reports as unused).
+      - name: Check formatting
+        run: vendor/bin/mago format --check includes agent2wp.php tests
+
+      # Blocking. Unit tests must never regress; new failures block the merge.
+      - name: Unit tests
+        run: vendor/bin/phpunit
+
+      # Non-blocking: 35 pre-existing issues (27 warnings, 8 help) as of 2026-08-09,
+      # concentrated in includes/easy-mode.php and includes/expert-suite/content-tools.php.
+      # Remove continue-on-error once that debt is cleared.
+      - name: Lint (non-blocking)
+        run: vendor/bin/mago lint
+        continue-on-error: true
+
+      # Non-blocking: 21 pre-existing issues including 10 errors as of 2026-08-09, in
+      # includes/expert-suite/content-tools.php, includes/easy-mode.php, and
+      # includes/expert-suite/specializations.php.
+      # Remove continue-on-error once that debt is cleared.
+      - name: Static analysis (non-blocking)
+        run: vendor/bin/mago analyze
+        continue-on-error: true

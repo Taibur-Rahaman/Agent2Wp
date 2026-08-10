@@ -1,0 +1,61 @@
+name: Build WordPress ZIP
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.0'
+          tools: composer, rsync, zip
+
+      - name: Read plugin version
+        id: version
+        run: |
+          VERSION=$(grep -m1 'Version:' agent2wp.php | awk '{print $3}')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building agent2wp-$VERSION.zip"
+
+      - name: Build installable ZIP
+        run: |
+          chmod +x build/build
+          BUILD_OUTPUT_DIR="$RUNNER_TEMP" ./build/build "${{ steps.version.outputs.version }}"
+          cp "$RUNNER_TEMP/agent2wp-${{ steps.version.outputs.version }}.zip" .
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: Agent2Wp ${{ steps.version.outputs.version }}
+          body: |
+            ## Install on WordPress
+
+            1. Download **agent2wp-${{ steps.version.outputs.version }}.zip** below.
+            2. In wp-admin go to **Plugins → Add New → Upload Plugin**.
+            3. Choose the ZIP, install, and activate **Agent2Wp**.
+            4. Open **Agent2Wp → Start** and click **Start Agent2Wp**.
+
+            **Do not** use the green **Code → Download ZIP** button on the repo homepage — that source archive does not include bundled dependencies. Always use this release file.
+
+            ### Requirements
+            - WordPress 6.9+
+            - PHP 8.0+
+          files: agent2wp-${{ steps.version.outputs.version }}.zip
+          generate_release_notes: true
+          make_latest: true
+          draft: false
+          prerelease: false
+          overwrite_files: true
